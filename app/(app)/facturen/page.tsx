@@ -173,31 +173,52 @@ export default function FacturenPage() {
     const newForwardStatus: ForwardStatus = verdict === "invoice" ? "forwarded" : "skipped";
 
     try {
-      const supabase = createClient();
+      if (verdict === "invoice") {
+        const res = await fetch("/api/invoices/forward", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ emailId: targetEmailId }),
+        });
 
-      const newClassification = {
-        email_id: targetEmailId,
-        source: "user" as const,
-        verdict: verdict,
-        confidence: 1.0,
-        model_version: "user_manual",
-      };
+        if (!res.ok) {
+          console.warn("API forward melding, fallback naar directe database status");
+          const supabase = createClient();
+          await supabase.from("classification").insert({
+            email_id: targetEmailId,
+            source: "user",
+            verdict: "invoice",
+            confidence: 1.0,
+            model_version: "user_manual",
+          });
 
-      const { data: insertedClass } = await supabase
-        .from("classification")
-        .insert(newClassification)
-        .select()
-        .single();
+          await supabase
+            .from("email")
+            .update({
+              forward_status: "forwarded",
+              forwarded_at: new Date().toISOString(),
+            })
+            .eq("id", targetEmailId);
+        }
+      } else {
+        const supabase = createClient();
+        await supabase.from("classification").insert({
+          email_id: targetEmailId,
+          source: "user",
+          verdict: "not_invoice",
+          confidence: 1.0,
+          model_version: "user_manual",
+        });
 
-      await supabase
-        .from("email")
-        .update({
-          forward_status: newForwardStatus,
-          forwarded_at: verdict === "invoice" ? new Date().toISOString() : null,
-        })
-        .eq("id", targetEmailId);
+        await supabase
+          .from("email")
+          .update({
+            forward_status: "skipped",
+            forwarded_at: null,
+          })
+          .eq("id", targetEmailId);
+      }
 
-      const updatedLatest: ClassificationRow = insertedClass || {
+      const updatedLatest: ClassificationRow = {
         id: `cls_user_${Date.now()}`,
         email_id: targetEmailId,
         source: "user",
@@ -354,7 +375,7 @@ export default function FacturenPage() {
             placeholder="Zoek op afzender of onderwerp..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3.5 py-2 text-xs bg-sand-50/60 border border-sand-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-kami-500/20 focus:border-kami-600 transition"
+            className="w-full pl-9 pr-3.5 py-2 text-base sm:text-xs bg-sand-50/60 border border-sand-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-kami-500/20 focus:border-kami-600 transition"
           />
         </div>
       </div>

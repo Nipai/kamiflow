@@ -90,6 +90,11 @@ In de MVP koppelt de gebruiker eenmalig zijn e-mail (Gmail of Outlook). Een acht
 - `app/api/oauth/disconnect/route.ts`: Veilige server-side mailbox ontkoppel API route.
 - `__tests__/crypto.test.ts`: Vitest suite voor encryptie, decryptie, tampering en env validatie.
 - `__tests__/oauth.test.ts`: Vitest suite voor OAuth routes, redirects, token exchange en CSRF beveiliging.
+- `lib/tokens.ts`: Token refresh helper met verloopdetectie, Google & Microsoft token renewal, AES-256-GCM token storage, invalid_grant deactivatie en batch sync helper.
+- `__tests__/tokens.test.ts`: Uitgebreide test suite (19 tests) voor token refresh flows, edge cases, foutafhandeling en database synchronisatie.
+- `lib/mail/fetcher.ts`: Mailbox message fetcher met Gmail REST API en Microsoft Graph API integratie, PDF-detectie, automatische deduplicatie en database synchronisatie.
+- `lib/mail/index.ts`: Re-export van mail helpers en types.
+- `__tests__/mail-fetcher.test.ts`: Test suite (18 tests) voor base64 decoding, Gmail/Graph payload parsers, API calls, deduplicatie en batch sync.
 
 ---
 
@@ -111,6 +116,112 @@ In de MVP koppelt de gebruiker eenmalig zijn e-mail (Gmail of Outlook). Een acht
 
 ---
 
-## 6. Logische volgende stap voor een volgende iteratie:
-1. **Achtergrond Worker / Cron:**
-   - Worker die periodiek actieve mailboxen uit `emailconnection` ophaalt, tokens ontsleutelt via `decryptToken`, e-mails ophaalt via Gmail API of Microsoft Graph, de classificatie-pipeline aanroept en factuur-PDF's doorstuurt naar `bookkeeping_upload_email`.
+## 6. Status van Stap 3: Mailbox Sync Engine & Achtergrondverwerking
+- [x] **Stap 3a: Token Refresh Helper (`lib/tokens.ts`) (Voltooid)**
+  - Automatische verloopdetectie (`isTokenExpired`) met configureerbare veiligheidsbuffer (standaard 5 min).
+  - Provider refresh routines voor zowel Google OAuth2 als Microsoft Azure identity platform.
+  - Veilige decryptie van refresh tokens en herversleuteling van nieuwe access tokens (en eventueel geroteerde Microsoft refresh tokens).
+  - Automatische deactivatie (`is_active = false`) van verbindingen bij ingetrokken of verlopen autorisaties (`invalid_grant`).
+  - Batch synchronisatie helper (`refreshAllExpiredConnections`) voor achtergrond cron-taken met `Promise.allSettled`.
+  - 19 gerichte unit tests (`__tests__/tokens.test.ts`) die slagen (totaal test suite: 73 tests).
+- [x] **Stap 3b: Mailbox Message Fetcher (`lib/mail/fetcher.ts`) (Voltooid)**
+  - Ophalen van ongelezen / recente e-mails via Gmail REST API (`/users/me/messages`) en Microsoft Graph API (`/v1.0/me/messages`).
+  - Automatische PDF-detectie in e-mailbijlagen (`application/pdf` en `.pdf` extensie) en extractie van bestandsnaam.
+  - Recursieve payload traversal en veilige base64/base64url body decoding met fallback naar snippet.
+  - Slimme deduplicatie tegen reeds bekende `provider_message_id` records in de `email` tabel om dubbele verwerking te voorkomen.
+  - Automatische updates van `mailbox_last_sync` op `emailconnection`.
+  - Batch synchronisatie (`syncAllActiveMailboxes`) voor achtergrondtaken met foutisolatie via `Promise.allSettled`.
+  - 18 gerichte unit tests (`__tests__/mail-fetcher.test.ts`), totale testsuite telt nu 91 tests (100% slaagt).
+- [x] **Stap 3c: Beveiligde Cron / Sync API Endpoint (`/api/cron/sync-mailboxes`) (Voltooid)**
+  - Beveiligd Route Handler endpoint (`GET` en `POST`) in `app/api/cron/sync-mailboxes/route.ts`.
+  - Herbruikbare autorisatie & query/body parsing helper in `lib/cron.ts` (`verifyCronSecret`, `extractCronOptions`).
+  - Ondersteunt authenticatie via `Authorization: Bearer <CRON_SECRET>`, custom header `x-cron-secret` en URL parameter `?secret=...` of `?key=...`.
+  - Timing-safe secret vergelijking via `crypto.timingSafeEqual` tegen timing attacks.
+  - Uitgebreide foutafhandeling: 500 bij ontbrekende serverconfiguratie, 401 bij ongeautoriseerde verzoeken, gestructureerde 200 response met JSON rapportage en 500 bij databasefouten.
+  - 17 gerichte unit- en integratietests (`__tests__/cron-sync.test.ts`), totale testsuite telt nu 108 tests (100% slaagt).
+
+---
+
+## 7. Status van Stap 4: Factuurclassificatie & AI/Heuristiek Engine (Voltooid)
+- [x] **Heuristische Classificatie Engine (`lib/classification/heuristic.ts`)**
+  - Razendsnelle tweetraps scoring op basis van onderwerp, body, afzender en PDF-aanwezigheid.
+  - Uitgebreide domeinkennis voor kapsalons & beautysalons:
+    - Merken en leveranciers: *Wella*, *Keune*, *L'Oréal*, *Davines*, *Schwarzkopf*, *Goldwell*, *Moroccanoil*, *Kérastase*, *Redken*, *Matrix*, *Kevin Murphy*, *Olaplex*, *Salon Ambience*, *Wahl*, *Babyliss*, *Kapperskorting*, *Haarshop*, *Salontopper*, *Treatwell*, *Salonized*, *Zettle*, *Nespresso*.
+    - Primaire financiële termen (*factuur*, *factuurnummer*, *btw*, *declaratie*, *creditnota*, *nota*, *rekening*, *invoice*, *tax invoice*, *pin-transactiekosten*, *betaaloverzicht*).
+    - Negatieve marketing filters (*afmelden*, *uitschrijven*, *unsubscribe*, *nieuwsbrief*, *kortingscode*, *sale*, *dagdeal*, *wachtwoord vergeten*, *inlogpoging*).
+  - Gestructureerd resultaat met verdict (`invoice`, `not_invoice`, `unsure`), gewogen confidence (tot 0.98), matched keywords en menselijke toelichting (`reason`).
+- [x] **LLM AI Fallback Engine (`lib/classification/llm.ts`)**
+  - Integreert met lokale Ollama server (`http://127.0.0.1:11434`, standaard `nemotron-3-super:cloud` of via `OLLAMA_MODEL`) en optionele OpenAI API.
+  - Vangt netwerkfouten, timeouts en JSON formatting af zonder de applicatie te laten crashen (veilige `unsure` fallback).
+  - Geoptimaliseerde prompt met strikte JSON format instructies voor salonboekhouding.
+- [x] **Geïntegreerde Classifier & Database Worker (`lib/classification/classifier.ts` & `lib/classification/index.ts`)**
+  - Fast-path optimalisatie: zolang de heuristiek doorslaggevend is, wordt er géén onnodige LLM call gedaan (bespaart latency en tokens).
+  - `classifyEmailRecord`: classificeert een `email` record, slaat de uitkomst op in de `classification` tabel, en markeert niet-facturen direct als `forward_status = 'skipped'`.
+  - `classifyUnclassifiedEmails`: batch-verwerking voor openstaande e-mails met deduplicatie tegen reeds geclassificeerde records en foutisolatie.
+- [x] **Beveiligde Classificatie Cron Route (`/api/cron/classify-emails`)**
+  - Route handler (`GET` en `POST`) in `app/api/cron/classify-emails/route.ts`.
+  - Beveiligd via `verifyCronSecret` met timing-safe checks (`Bearer`, `x-cron-secret` en `?secret=...`).
+  - Configureerbare parameters (`limit`, `enableLLM`, `forceLLM`).
+  - 27 gerichte unit- en integratietests (`__tests__/classification.test.ts`), totale testsuite telt nu 141 tests (100% slaagt).
+
+---
+
+## 8. Status van Stap 5: PDF Handling & Doorsturen naar Boekhouding (Voltooid)
+- [x] **PDF Extractie & Generatie Engine (`lib/forwarding/pdf.ts`)**
+  - E-mails met PDF-bijlage (`pdf_flag = true`): downloaden van de originele PDF-bijlage via Gmail REST API (inline `part.body.data` of via `/messages/{id}/attachments/{attId}`) en Microsoft Graph API (`contentBytes` of `/$value` endpoint).
+  - E-mails zonder PDF (`pdf_flag = false`) of met corrupte bijlage: automatische generatie van een strakke, professionele A4 PDF via `pdf-lib` in Wabi-Sabi esthetiek (headerbalk, leveranciersmetadata-box, automatische woordafbreking en multi-page paginering).
+  - HTML body sanitization (`stripHtml`) en veilige WinAnsi/Latin-1 encoding (`sanitizePdfText`).
+- [x] **E-mail Verzendservice (`lib/forwarding/sender.ts`)**
+  - Multi-provider verzendservice met ondersteuning voor Resend REST API (`RESEND_API_KEY`), Postmark REST API (`POSTMARK_SERVER_TOKEN`), custom injectors en veilige mock-modus (`MOCK_EMAIL_SEND = 'true'`).
+  - Idempotente afhandeling en duidelijke `EmailDeliveryError` foutrapportage.
+- [x] **Forwarding Orchestrator (`lib/forwarding/forwarder.ts` & `lib/forwarding/index.ts`)**
+  - `forwardInvoiceEmail`: valideert salonprofiel (`profiles.bookkeeping_upload_email`), haalt/genereert PDF op, verstuurt de factuur naar de boekhouding, en werkt de databasestatus bij naar `forward_status = 'forwarded'` met `forwarded_at` timestamp.
+  - Foutisolatie: bij ontbrekende boekhoud-uploadadressen of bezorgfouten wordt de status gemarkeerd als `failed` zonder de background worker te laten crashen.
+  - `forwardPendingInvoices`: batchverwerking voor alle goedgekeurde facturen (`forward_status = 'pending'` en `verdict = 'invoice'`) met configureerbare limiet en `dryRun` modus.
+- [x] **Beveiligde Cron Route (`/api/cron/forward-invoices`)**
+  - Route handler (`GET` en `POST`) in `app/api/cron/forward-invoices/route.ts`.
+  - Beveiligd via `verifyCronSecret` (`Bearer`, `x-cron-secret` en URL secret parameter).
+  - Configureerbare parameters via query en POST body (`limit`, `dryRun`, `forceGeneratedPdf`).
+- [x] **Testsuite & Kwaliteitsborging**
+  - 26 gerichte unit- en integratietests (`__tests__/forwarding.test.ts`).
+  - Totale testsuite telt nu **167 tests over 15 testbestanden** (100% slaagt).
+  - `tsc --noEmit` en productiebuild slagen foutloos.
+
+---
+
+## 9. Status van Stap 6: Productie-integraties & End-to-End Orchestratie (Voltooid)
+- [x] **Master Sync Pipeline Orchestrator (`lib/pipeline.ts`)**
+  - Voert de complete flow sequentieel uit:
+    1. Synchroniseren van actieve mailboxen (`syncAllActiveMailboxes`)
+    2. Factuurclassificatie van onverwerkte e-mails (`classifyUnclassifiedEmails`)
+    3. Doorsturen van facturen naar het boekhoudadres (`forwardPendingInvoices`)
+  - Strikte foutisolatie en flexibele doorloop: `stopOnError: false` (default) rondt alle niet-afhankelijke stappen af en aggregeert fouten; `stopOnError: true` stopt direct bij fouten.
+  - Uitgebreide statistieken (`totals` voor gesynchroniseerde mailboxen, nieuwe mails, geclassificeerde facturen, verzonden PDF's en fouten).
+  - Volledige controle over stappen via `steps: { sync?: boolean, classify?: boolean, forward?: boolean }`.
+- [x] **Master Cron Route Handler (`/api/cron/run-all`)**
+  - Dynamische Next.js App Router route (`GET` en `POST`) in `app/api/cron/run-all/route.ts`.
+  - Beveiligd via `verifyCronSecret` (`Bearer <CRON_SECRET>`, `x-cron-secret` header of query `?secret=...`).
+  - Ondersteunt fijngranulaire parameters via query & JSON body (`limit`, `maxResults`, `bufferSeconds`, `forceRefresh`, `classifyLimit`, `enableLLM`, `forwardLimit`, `forceGeneratedPdf`, `dryRun`, `stopOnError`, `skipSync`, `skipClassify`, `skipForward`).
+- [x] **CLI & Homelab Trigger Script (`scripts/trigger-pipeline.sh`)**
+  - Executable bash-script voor cronjobs (`crontab -e`), systemd timers of handmatige runs.
+  - Laadt `CRON_SECRET` automatisch uit omgevingsvariabelen of `.env.local`/`.env` en rapporteert geformatteerde JSON output.
+- [x] **Testsuite & Kwaliteitsborging**
+  - 14 gerichte unit- en integratietests (`__tests__/pipeline.test.ts`).
+  - Totale testsuite telt nu **181 tests over 16 testbestanden** (100% slaagt).
+  - `tsc --noEmit` en productiebuild (`next build`) slagen foutloos.
+
+---
+
+## 10. Status & Live Ingebruikname
+- [x] Stap 1: Live Supabase Auth & Routebeveiliging
+- [x] Stap 2: OAuth Koppelingen (Gmail & Outlook) + AES-256 Encryptie
+- [x] Stap 3: Token Refresh Helper (3a), Mailbox Fetcher (3b), Cron Sync Route (3c)
+- [x] Stap 4: Factuurclassificatie & Heuristiek / AI Engine
+- [x] Stap 5: PDF Handling & Factuurverzendservice
+- [x] Stap 6: Master Pipeline Orchestrator & End-to-End Runner
+
+### Volgende operationele stappen voor Yorben:
+1. **Productie-credentials instellen in Coolify:**
+   - Voeg `CRON_SECRET`, `RESEND_API_KEY` (of `POSTMARK_SERVER_TOKEN`), `GOOGLE_CLIENT_ID`/`SECRET` en `AZURE_CLIENT_ID`/`SECRET` toe aan de Coolify omgevingsvariabelen van Kamiflow.
+2. **Periodieke cron activeren:**
+   - Externe scheduler (bijv. cron-job.org) of lokale cron configureren om periodiek `GET` of `POST` te sturen naar `http://127.0.0.1:3002/api/cron/run-all` met de `Bearer` token of via `scripts/trigger-pipeline.sh`.

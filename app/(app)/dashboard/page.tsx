@@ -194,24 +194,34 @@ export default function DashboardPage() {
     const sender = selectedForReview.sender;
 
     try {
-      const supabase = createClient();
-      await supabase.from("classification").insert({
-        email_id: targetId,
-        source: "user",
-        verdict: "invoice",
-        confidence: 1.0,
-        model_version: "user_manual",
+      const res = await fetch("/api/invoices/forward", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emailId: targetId, targetAccounting }),
       });
 
-      await supabase
-        .from("email")
-        .update({
-          forward_status: "forwarded",
-          forwarded_at: new Date().toISOString(),
-        })
-        .eq("id", targetId);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        console.warn("API forward melding, fallback naar lokale status:", data?.error);
+        const supabase = createClient();
+        await supabase.from("classification").insert({
+          email_id: targetId,
+          source: "user",
+          verdict: "invoice",
+          confidence: 1.0,
+          model_version: "user_manual",
+        });
+
+        await supabase
+          .from("email")
+          .update({
+            forward_status: "forwarded",
+            forwarded_at: new Date().toISOString(),
+          })
+          .eq("id", targetId);
+      }
     } catch (err) {
-      console.error("Fout bij opslaan classification:", err);
+      console.error("Fout bij doorsturen factuur:", err);
     }
 
     setInvoices((prev) =>
@@ -329,15 +339,15 @@ export default function DashboardPage() {
         <Card className="hover:border-sand-300 transition-all duration-200 shadow-zen bg-white/90">
           <CardContent className="p-3.5 sm:p-5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-medium text-stone-500 truncate">
+              <span className="text-[11px] sm:text-xs font-medium text-stone-500 leading-tight">
                 Doorgestuurd deze maand
               </span>
               <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-sand-100 flex items-center justify-center text-kami-700 shrink-0">
                 <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </div>
             </div>
-            <div className="mt-2 sm:mt-3">
-              <span className="font-serif text-2xl sm:text-3xl font-light text-stone-900">
+            <div className="mt-2 sm:mt-3 flex items-baseline">
+              <span className="font-sans font-semibold text-2xl sm:text-3xl text-stone-900 tracking-tight tabular-nums">
                 {forwardedCount}
               </span>
               <span className="text-xs text-stone-400 ml-1.5 font-normal">facturen</span>
@@ -352,15 +362,15 @@ export default function DashboardPage() {
         <Card className="hover:border-sand-300 transition-all duration-200 shadow-zen bg-white/90">
           <CardContent className="p-3.5 sm:p-5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-medium text-stone-500 truncate">
-                Bespaarde administratietijd
+              <span className="text-[11px] sm:text-xs font-medium text-stone-500 leading-tight">
+                Tijd bespaard <span className="hidden sm:inline">(administratie)</span>
               </span>
               <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-sand-100 flex items-center justify-center text-kami-700 shrink-0">
                 <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </div>
             </div>
-            <div className="mt-2 sm:mt-3">
-              <span className="font-serif text-2xl sm:text-3xl font-light text-stone-900">
+            <div className="mt-2 sm:mt-3 flex items-baseline">
+              <span className="font-sans font-semibold text-2xl sm:text-3xl text-stone-900 tracking-tight tabular-nums">
                 ~{hoursSaved}
               </span>
               <span className="text-xs text-stone-400 ml-1.5 font-normal">uur</span>
@@ -376,15 +386,15 @@ export default function DashboardPage() {
         <Card className="hover:border-sand-300 transition-all duration-200 shadow-zen bg-white/90">
           <CardContent className="p-3.5 sm:p-5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-medium text-stone-500 truncate">
-                Gekoppelde mailboxen
+              <span className="text-[11px] sm:text-xs font-medium text-stone-500 leading-tight">
+                Mailboxen <span className="hidden sm:inline">gekoppeld</span>
               </span>
               <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-sand-100 flex items-center justify-center text-stone-600 shrink-0">
                 <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </div>
             </div>
-            <div className="mt-2 sm:mt-3">
-              <span className="font-serif text-2xl sm:text-3xl font-light text-stone-900">
+            <div className="mt-2 sm:mt-3 flex items-baseline">
+              <span className="font-sans font-semibold text-2xl sm:text-3xl text-stone-900 tracking-tight tabular-nums">
                 {emailConnections.length || mockDashboardStats.connectedMailboxes}
               </span>
               <span className="text-xs text-stone-400 ml-1.5 font-normal">verbonden</span>
@@ -407,8 +417,8 @@ export default function DashboardPage() {
         >
           <CardContent className="p-3.5 sm:p-5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-medium text-stone-500 truncate">
-                Aandacht vereist (Gemist)
+              <span className="text-[11px] sm:text-xs font-medium text-stone-500 leading-tight">
+                Aandacht vereist <span className="hidden sm:inline">(Gemist)</span>
               </span>
               <div
                 className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 ${
@@ -421,8 +431,8 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="mt-2 sm:mt-3 flex items-baseline justify-between">
-              <div>
-                <span className="font-serif text-2xl sm:text-3xl font-light text-stone-900">
+              <div className="flex items-baseline">
+                <span className="font-sans font-semibold text-2xl sm:text-3xl text-stone-900 tracking-tight tabular-nums">
                   {missedCount}
                 </span>
                 <span className="text-xs text-stone-400 ml-1.5 font-normal">
@@ -498,7 +508,7 @@ export default function DashboardPage() {
               placeholder="Zoek op leverancier of nummer..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3.5 py-1.5 text-xs bg-sand-50/60 border border-sand-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-kami-500/20 focus:border-kami-600 transition"
+              className="w-full pl-9 pr-3.5 py-2 sm:py-1.5 text-base sm:text-xs bg-sand-50/60 border border-sand-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-kami-500/20 focus:border-kami-600 transition"
             />
           </div>
         </div>

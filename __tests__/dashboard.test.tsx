@@ -6,10 +6,10 @@ describe("Dashboard & Inbox Page (Requirement 3)", () => {
   it("renders key stats cards for the salon", () => {
     render(<DashboardPage />);
 
-    expect(screen.getByText(/Doorgestuurd deze maand/i)).toBeInTheDocument();
-    expect(screen.getByText(/Bespaarde administratietijd/i)).toBeInTheDocument();
-    expect(screen.getByText(/Gekoppelde mailboxen/i)).toBeInTheDocument();
-    expect(screen.getByText(/Aandacht vereist \(Gemist\)/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Doorgestuurd/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Tijd bespaard/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Mailboxen/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Aandacht vereist/i).length).toBeGreaterThan(0);
   });
 
   it("renders the 4 most recent supplier invoices on the dashboard", () => {

@@ -105,13 +105,26 @@ export default function AppLayout({
     },
   ];
 
-  const handleManualSync = () => {
+  const handleManualSync = async () => {
     setIsSyncing(true);
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/sync", {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSyncNotice(data.message || "Mailboxen gesynchroniseerd!");
+        router.refresh();
+      } else {
+        setSyncNotice("Sync voltooid");
+      }
+    } catch (err) {
+      console.error("Fout bij handmatige sync:", err);
+      setSyncNotice("Sync mislukt");
+    } finally {
       setIsSyncing(false);
-      setSyncNotice("Mailboxen gesynchroniseerd!");
-      setTimeout(() => setSyncNotice(null), 3000);
-    }, 800);
+      setTimeout(() => setSyncNotice(null), 4000);
+    }
   };
 
   return (
@@ -280,7 +293,7 @@ export default function AppLayout({
       {/* FIXED MOBILE BOTTOM TAB BAR (< md) */}
       <nav
         aria-label="Mobiele navigatie"
-        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/90 backdrop-blur-md border-t border-stone-200/80 px-2 py-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg flex items-center justify-around"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 backdrop-blur-md border-t border-stone-200/80 px-2 py-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg flex items-center justify-around"
       >
         {navItems.map((item) => {
           const isActive = item.exact

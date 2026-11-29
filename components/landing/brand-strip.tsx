@@ -19,7 +19,7 @@ export function BrandStrip() {
   ];
 
   return (
-    <section className="py-12 border-y border-sand-200/80 bg-white/60">
+    <section id="boekhouding" className="py-12 border-y border-sand-200/80 bg-white/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <p className="text-center text-xs uppercase tracking-[0.2em] text-stone-400 font-medium mb-8">
           Herkent direct inkoopfacturen van toonaangevende beautymerken &amp; boekhoudpakketten

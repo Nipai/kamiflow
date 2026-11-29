@@ -248,6 +248,58 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* VEELGESTELDE VRAGEN (FAQ) */}
+        <section id="faq" className="py-20 bg-sand-50/50 border-t border-sand-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-xl mx-auto mb-14 space-y-2">
+              <span className="text-xs uppercase font-semibold tracking-wider text-kami-600">
+                Veelgestelde Vragen
+              </span>
+              <h2 className="font-serif text-3xl font-light text-stone-900">
+                Alles wat je wilt weten
+              </h2>
+            </div>
+
+            <div className="space-y-4">
+              <div className="p-6 rounded-2xl bg-white border border-sand-200/80 shadow-subtle">
+                <h3 className="font-semibold text-stone-900 text-base mb-2">
+                  Welke boekhoudpakketten worden ondersteund?
+                </h3>
+                <p className="text-stone-600 text-sm leading-relaxed">
+                  KamiFlow werkt met alle boekhoudprogramma&apos;s die een digitaal upload-e-mailadres bieden, waaronder Moneybird, Exact Online, e-Boekhouden.nl, Yuki, SnelStart en InformerOnline.
+                </p>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-white border border-sand-200/80 shadow-subtle">
+                <h3 className="font-semibold text-stone-900 text-base mb-2">
+                  Wat gebeurt er als een leverancier de factuur in de mailtekst zet zonder PDF?
+                </h3>
+                <p className="text-stone-600 text-sm leading-relaxed">
+                  KamiFlow zet de volledige e-mail automatisch om naar een hoogwaardige PDF-factuur en stuurt deze door naar je boekhouding. Je raakt dus nooit een bon kwijt.
+                </p>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-white border border-sand-200/80 shadow-subtle">
+                <h3 className="font-semibold text-stone-900 text-base mb-2">
+                  Hoe veilig is de verbinding met mijn mailbox?
+                </h3>
+                <p className="text-stone-600 text-sm leading-relaxed">
+                  We gebruiken officiële OAuth 2.0 koppelingen via Google en Microsoft. KamiFlow leest alleen inkomende e-mails om facturen te herkennen en slaat geen onnodige privégegevens op.
+                </p>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-white border border-sand-200/80 shadow-subtle">
+                <h3 className="font-semibold text-stone-900 text-base mb-2">
+                  Kan ik KamiFlow eerst gratis uitproberen?
+                </h3>
+                <p className="text-stone-600 text-sm leading-relaxed">
+                  Ja, je kunt direct starten met een 14 dagen gratis proefperiode zonder betaalgegevens in te vullen.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* BOTTOM CTA */}
         <section className="py-20 bg-kami-600 text-white relative overflow-hidden">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
