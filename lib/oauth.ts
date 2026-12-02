@@ -64,3 +64,24 @@ export function getOAuthCallbackUrl(
   const baseUrl = getAppBaseUrl(request);
   return `${baseUrl}/api/oauth/${provider}/callback`;
 }
+
+/**
+ * Bouwt een absolute applicatie-URL op basis van getAppBaseUrl(request).
+ */
+export function buildAppUrl(path: string, request?: Request): URL {
+  return new URL(path, getAppBaseUrl(request));
+}
+
+/**
+ * Bepaalt of cookies als Secure moeten worden gezet op basis van het werkelijke protocol.
+ */
+export function isHttpsRequest(request: Request, targetUrl?: string): boolean {
+  if (targetUrl && targetUrl.startsWith("https://")) {
+    return true;
+  }
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  if (forwardedProto) {
+    return forwardedProto.split(",")[0].trim() === "https";
+  }
+  return getAppBaseUrl(request).startsWith("https://");
+}

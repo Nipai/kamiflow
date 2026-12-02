@@ -123,6 +123,11 @@ export default function FacturenPage() {
 
   React.useEffect(() => {
     loadData();
+    const handleSynced = () => {
+      loadData();
+    };
+    window.addEventListener("kamiflow:synced", handleSynced);
+    return () => window.removeEventListener("kamiflow:synced", handleSynced);
   }, [loadData]);
 
   // Helper to extract clean supplier name, sender email, amount & pdf
@@ -413,6 +418,15 @@ export default function FacturenPage() {
           filteredEmails.map((email) => {
             const meta = getEmailMeta(email);
             const isForwarded = email.forward_status === "forwarded";
+            const isSkipped = email.forward_status === "skipped";
+            const isFailed = email.forward_status === "failed";
+            const statusLabel = isForwarded
+              ? "Doorgestuurd"
+              : isSkipped
+              ? "Geen factuur"
+              : isFailed
+              ? "Mislukt"
+              : "Check nodig";
 
             return (
               <div
@@ -451,10 +465,14 @@ export default function FacturenPage() {
                       "px-2.5 py-1 rounded-full text-xs font-medium border transition-colors",
                       isForwarded
                         ? "bg-emerald-50 text-emerald-800 border-emerald-200/60"
+                        : isSkipped
+                        ? "bg-stone-100 text-stone-600 border-stone-200/80"
+                        : isFailed
+                        ? "bg-rose-50 text-rose-800 border-rose-200/60"
                         : "bg-amber-50 text-amber-800 border-amber-200/60"
                     )}
                   >
-                    {isForwarded ? "Doorgestuurd" : "Check nodig"}
+                    {statusLabel}
                   </span>
                 </div>
               </div>

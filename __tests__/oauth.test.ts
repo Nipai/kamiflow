@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
-import { getAppBaseUrl, getOAuthCallbackUrl, OAUTH_CONFIG } from "@/lib/oauth";
+import { getAppBaseUrl, getOAuthCallbackUrl, buildAppUrl, isHttpsRequest, OAUTH_CONFIG } from "@/lib/oauth";
 import { GET as gmailConnectGET } from "@/app/api/oauth/gmail/connect/route";
 import { GET as gmailCallbackGET } from "@/app/api/oauth/gmail/callback/route";
 import { GET as outlookConnectGET } from "@/app/api/oauth/outlook/connect/route";
@@ -53,6 +53,26 @@ describe("OAuth Base URL & Configuration Helpers", () => {
     expect(getAppBaseUrl(req)).toBe("https://kamiflow.salon");
     expect(getOAuthCallbackUrl("gmail", req)).toBe("https://kamiflow.salon/api/oauth/gmail/callback");
     expect(getOAuthCallbackUrl("outlook", req)).toBe("https://kamiflow.salon/api/oauth/outlook/callback");
+    expect(isHttpsRequest(req)).toBe(true);
+    expect(buildAppUrl("/koppelingen", req).toString()).toBe("https://kamiflow.salon/koppelingen");
+  });
+
+  it("sets state cookie secure=false on plain HTTP and secure=true on HTTPS", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "user-123", email: "test@kamiflow.nl" } },
+    });
+
+    process.env.NEXT_PUBLIC_APP_URL = "http://192.168.86.218:3002";
+    const httpReq = new NextRequest("http://0.0.0.0:3000/api/oauth/gmail/connect");
+    const httpRes = await gmailConnectGET(httpReq);
+    const httpCookie = httpRes.headers.get("set-cookie") || "";
+    expect(httpCookie).not.toContain("; Secure");
+
+    process.env.NEXT_PUBLIC_APP_URL = "https://debian.taila3391a.ts.net:3002";
+    const httpsReq = new NextRequest("http://0.0.0.0:3000/api/oauth/gmail/connect");
+    const httpsRes = await gmailConnectGET(httpsReq);
+    const httpsCookie = httpsRes.headers.get("set-cookie") || "";
+    expect(httpsCookie).toContain("Secure");
   });
 });
 

@@ -6,6 +6,7 @@ import { fetchEmailsForConnection } from "@/lib/mail";
 import { classifyUnclassifiedEmails } from "@/lib/classification";
 import { forwardPendingInvoices } from "@/lib/forwarding";
 import { EmailConnectionRow } from "@/lib/database.types";
+import { verifyCronSecret } from "@/lib/cron";
 
 export async function POST(request: NextRequest) {
   try {
@@ -74,7 +75,18 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 3. Fallback: Run master pipeline over alle actieve mailboxen
+    // 3. Fallback: Run master pipeline over alle actieve mailboxen (vereist geldig cron-geheim)
+    const cronSecret = process.env.CRON_SECRET;
+    if (cronSecret && !verifyCronSecret(request, cronSecret)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Niet geautoriseerd: log in of geef een geldig cron-geheim mee",
+        },
+        { status: 401 }
+      );
+    }
+
     const masterSummary = await runMasterSyncPipeline({
       supabase: adminClient,
       stopOnError: false,

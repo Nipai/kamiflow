@@ -114,9 +114,10 @@ export default function AppLayout({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSyncNotice(data.message || "Mailboxen gesynchroniseerd!");
+        window.dispatchEvent(new CustomEvent("kamiflow:synced"));
         router.refresh();
       } else {
-        setSyncNotice("Sync voltooid");
+        setSyncNotice(data.error || "Sync mislukt");
       }
     } catch (err) {
       console.error("Fout bij handmatige sync:", err);

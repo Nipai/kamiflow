@@ -122,10 +122,15 @@ export default function InstellingenPage() {
       if (user) {
         const { error } = await supabase
           .from("profiles")
-          .update(updatePayload)
-          .eq("uuid_user", user.id);
+          .upsert(
+            { uuid_user: user.id, ...updatePayload },
+            { onConflict: "uuid_user" }
+          );
 
-        if (error) throw error;
+        if (error) {
+          setErrorMessage("Opslaan in database mislukt. Probeer het opnieuw.");
+          return;
+        }
       } else {
         await supabase.from("profiles").update(updatePayload).limit(1);
       }

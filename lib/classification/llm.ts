@@ -18,8 +18,8 @@ export interface LLMClassificationResult {
 }
 
 const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434";
-const DEFAULT_MODEL = "nemotron-3-super:cloud";
-const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_MODEL = "qwen2.5:1.5b";
+const DEFAULT_TIMEOUT_MS = 45000;
 
 /**
  * Hulpfunctie om JSON veilig te parsen, zelfs als het model het verpakt in Markdown codeblokken.
@@ -60,14 +60,17 @@ export async function classifyWithLLM(
     `Inhoud snippet: ${(input.body || "").slice(0, 1500)}`,
   ].join("\n");
 
-  const systemInstruction = `Je bent een gespecialiseerde factuur-analist voor kapsalons en beautysalons (KamiFlow).
-Beoordeel of de e-mail een inkoopfactuur, betalingsbewijs, bon of transactiekostenoverzicht is dat naar de boekhouding moet worden gestuurd.
-Antwoord uitsluitend in valide JSON met exact dit formaat:
-{
-  "verdict": "invoice" | "not_invoice" | "unsure",
-  "confidence": <getal tussen 0.0 en 1.0>,
-  "reason": "<korte toelichting in het Nederlands>"
-}`;
+  const systemInstruction = `Classificeer e-mails voor de boekhouding van een kapsalon (KamiFlow).
+Antwoord ALLEEN in valide JSON: {"verdict": "invoice" | "not_invoice" | "unsure", "confidence": <getal tussen 0.0 en 1.0>, "reason": "<korte toelichting in het Nederlands>"}.
+
+Regels:
+- "invoice": Alleen als het om een inkoopfactuur, rekening, creditnota, betalingsbewijs, bon, bestelling met bedrag/BTW of transactiekostenoverzicht gaat.
+- "not_invoice": Nieuwsbrieven, uitnodigingen, workshops, reclame, verzendupdates zonder bedrag/factuur, wachtwoordmails.
+- "unsure": Alleen als het echt onduidelijk is.
+
+Voorbeelden:
+1) Onderwerp: Uitnodiging workshop kleuren -> {"verdict":"not_invoice","confidence":0.95,"reason":"Uitnodiging voor een workshop, geen factuur of betalingsbewijs."}
+2) Onderwerp: Uw document 2026-12 | Totaal EUR 89,00 incl BTW -> {"verdict":"invoice","confidence":0.95,"reason":"Bevat factuur/documentnummer en BTW-bedrag."}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -132,7 +135,7 @@ Antwoord uitsluitend in valide JSON met exact dit formaat:
           format: "json",
           stream: false,
           options: {
-            temperature: 0.1,
+            temperature: 0.0,
           },
         }),
         signal: controller.signal,

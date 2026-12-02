@@ -63,97 +63,102 @@ export default function DashboardPage() {
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
   // Fetch Supabase data for authenticated user
-  React.useEffect(() => {
-    async function fetchSupabaseData() {
-      try {
-        const supabase = createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+  const fetchSupabaseData = React.useCallback(async () => {
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-        if (user) {
-          // 1. Mailbox connections for this user
-          const { data: conns } = await supabase
-            .from("emailconnection")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("id");
-          if (conns) {
-            setEmailConnections(conns);
-          }
-
-          // 2. Profile for this user
-          const { data: prof } = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("uuid_user", user.id)
-            .maybeSingle();
-          if (prof) {
-            setProfile(prof);
-          }
-
-          // 3. User's emails and classifications
-          const { data: emailRows } = await supabase
-            .from("email")
-            .select("*")
-            .order("received_date", { ascending: false });
-
-          const { data: classRows } = await supabase
-            .from("classification")
-            .select("*")
-            .order("created_at", { ascending: false });
-
-          if (emailRows) {
-            const mappedInvoices: InvoiceEmail[] = emailRows.map((e) => {
-              const latestClass = (classRows || []).find((c) => c.email_id === e.id);
-              const isManual = latestClass?.source === "user";
-              const rawSender = e.sender || "Onbekende afzender";
-              const senderName = rawSender.split("<")[0].trim() || rawSender;
-              const senderEmail = rawSender.includes("<")
-                ? rawSender.substring(rawSender.indexOf("<") + 1, rawSender.indexOf(">"))
-                : rawSender;
-
-              let status: InvoiceStatus = "pending";
-              if (e.forward_status === "forwarded") {
-                status = isManual ? "manual_confirmed" : "forwarded";
-              } else if (e.forward_status === "skipped") {
-                status = "pending";
-              } else {
-                status = "missed";
-              }
-
-              const attachmentName = e.attachment_path
-                ? e.attachment_path.split("/").pop()!
-                : e.pdf_flag
-                ? "Factuur_bijlage.pdf"
-                : "Factuur_omgezet.pdf";
-
-              return {
-                id: e.id,
-                sender: senderName,
-                senderEmail,
-                subject: e.subject || "Geen onderwerp",
-                snippet: e.body ? e.body.slice(0, 140) : "",
-                receivedAt: e.received_date,
-                status,
-                uploadDestination: prof?.bookkeeping_upload_email || "Moneybird",
-                attachmentName,
-                pdfSource: e.pdf_flag ? "attachment" : "converted_from_email",
-                confidenceScore: latestClass ? Math.round(latestClass.confidence * 100) : 95,
-                category: "Algemeen",
-              };
-            });
-
-            setInvoices(mappedInvoices);
-          }
+      if (user) {
+        // 1. Mailbox connections for this user
+        const { data: conns } = await supabase
+          .from("emailconnection")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("id");
+        if (conns) {
+          setEmailConnections(conns);
         }
-      } catch (err) {
-        // Fallback gracefully on local/mock data
-      }
-    }
 
-    fetchSupabaseData();
+        // 2. Profile for this user
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("uuid_user", user.id)
+          .maybeSingle();
+        if (prof) {
+          setProfile(prof);
+        }
+
+        // 3. User's emails and classifications
+        const { data: emailRows } = await supabase
+          .from("email")
+          .select("*")
+          .order("received_date", { ascending: false });
+
+        const { data: classRows } = await supabase
+          .from("classification")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (emailRows) {
+          const mappedInvoices: InvoiceEmail[] = emailRows.map((e) => {
+            const latestClass = (classRows || []).find((c) => c.email_id === e.id);
+            const isManual = latestClass?.source === "user";
+            const rawSender = e.sender || "Onbekende afzender";
+            const senderName = rawSender.split("<")[0].trim() || rawSender;
+            const senderEmail = rawSender.includes("<")
+              ? rawSender.substring(rawSender.indexOf("<") + 1, rawSender.indexOf(">"))
+              : rawSender;
+
+            let status: InvoiceStatus = "pending";
+            if (e.forward_status === "forwarded") {
+              status = isManual ? "manual_confirmed" : "forwarded";
+            } else if (e.forward_status === "skipped") {
+              status = "skipped";
+            } else {
+              status = "missed";
+            }
+
+            const attachmentName = e.attachment_path
+              ? e.attachment_path.split("/").pop()!
+              : e.pdf_flag
+              ? "Factuur_bijlage.pdf"
+              : "Factuur_omgezet.pdf";
+
+            return {
+              id: e.id,
+              sender: senderName,
+              senderEmail,
+              subject: e.subject || "Geen onderwerp",
+              snippet: e.body ? e.body.slice(0, 140) : "",
+              receivedAt: e.received_date,
+              status,
+              uploadDestination: prof?.bookkeeping_upload_email || "Moneybird",
+              attachmentName,
+              pdfSource: e.pdf_flag ? "attachment" : "converted_from_email",
+              confidenceScore: latestClass ? Math.round(latestClass.confidence * 100) : 95,
+              category: "Algemeen",
+            };
+          });
+
+          setInvoices(mappedInvoices);
+        }
+      }
+    } catch (err) {
+      // Fallback gracefully on local/mock data
+    }
   }, []);
+
+  React.useEffect(() => {
+    fetchSupabaseData();
+    const handleSynced = () => {
+      fetchSupabaseData();
+    };
+    window.addEventListener("kamiflow:synced", handleSynced);
+    return () => window.removeEventListener("kamiflow:synced", handleSynced);
+  }, [fetchSupabaseData]);
 
   // Compute live stats based on state
   const missedCount = invoices.filter((inv) => inv.status === "missed").length;
@@ -271,7 +276,7 @@ export default function DashboardPage() {
         item.id === targetId
           ? {
               ...item,
-              status: "pending" as InvoiceStatus,
+              status: "skipped" as InvoiceStatus,
             }
           : item
       )
@@ -546,11 +551,14 @@ export default function DashboardPage() {
           <div className="space-y-2.5">
             {filteredInvoices.slice(0, 4).map((inv) => {
               const isForwarded = inv.status === "forwarded" || inv.status === "manual_confirmed";
+              const isSkipped = inv.status === "skipped";
               const statusLabel =
                 inv.status === "manual_confirmed"
                   ? "Handmatig gemarkeerd"
                   : isForwarded
                   ? "Doorgestuurd"
+                  : isSkipped
+                  ? "Geen factuur"
                   : "Check nodig";
 
               return (
@@ -590,6 +598,8 @@ export default function DashboardPage() {
                         "px-2.5 py-1 rounded-full text-xs font-medium border transition-colors",
                         isForwarded
                           ? "bg-emerald-50 text-emerald-800 border-emerald-200/60"
+                          : isSkipped
+                          ? "bg-stone-100 text-stone-600 border-stone-200/80"
                           : "bg-amber-50 text-amber-800 border-amber-200/60"
                       )}
                     >

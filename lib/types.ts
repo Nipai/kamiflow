@@ -16,6 +16,7 @@ export type InvoiceStatus =
   | "forwarded"        // Automatisch herkend & doorgestuurd
   | "pending"          // In verwerking
   | "missed"           // Potentiële factuur gemist / nog niet gekoppeld
+  | "skipped"          // Geen factuur (overgeslagen)
   | "manual_confirmed"; // Handmatig goedgekeurd door gebruiker
 
 export type PdfSourceType = "attachment" | "converted_from_email";

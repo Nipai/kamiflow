@@ -283,10 +283,15 @@ export default function KoppelingenPage() {
       if (user) {
         const { error } = await supabase
           .from("profiles")
-          .update({ bookkeeping_upload_email: uploadEmail.trim() })
-          .eq("uuid_user", user.id);
+          .upsert(
+            { uuid_user: user.id, bookkeeping_upload_email: uploadEmail.trim() },
+            { onConflict: "uuid_user" }
+          );
 
-        if (error) throw error;
+        if (error) {
+          setEmailError("Opslaan in database mislukt. Probeer het opnieuw.");
+          return;
+        }
       } else {
         await supabase
           .from("profiles")

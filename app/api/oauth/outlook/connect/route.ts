@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@/lib/supabase/server";
-import { OAUTH_CONFIG, getOAuthCallbackUrl } from "@/lib/oauth";
+import { OAUTH_CONFIG, buildAppUrl, getOAuthCallbackUrl, isHttpsRequest } from "@/lib/oauth";
 
 export async function GET(request: NextRequest) {
   // 1. Controleer of de gebruiker is ingelogd in Supabase
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = buildAppUrl("/login", request);
     loginUrl.searchParams.set("redirectedFrom", "/koppelingen");
     return NextResponse.redirect(loginUrl);
   }
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(authUrl.toString());
   response.cookies.set(OAUTH_CONFIG.outlook.cookieName, state, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsRequest(request, callbackUrl),
     sameSite: "lax",
     path: "/",
     maxAge: 600, // 10 minuten geldig

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { OAUTH_CONFIG, getOAuthCallbackUrl } from "@/lib/oauth";
+import { OAUTH_CONFIG, buildAppUrl, getOAuthCallbackUrl } from "@/lib/oauth";
 import { encryptToken } from "@/lib/crypto";
 
 export async function GET(request: NextRequest) {
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   // 1. Controleer op OAuth fouten van Microsoft
   if (errorParam) {
     console.error("Microsoft OAuth error ontvangen:", errorParam);
-    const redirectUrl = new URL("/koppelingen", request.url);
+    const redirectUrl = buildAppUrl("/koppelingen", request);
     redirectUrl.searchParams.set("error", errorParam === "access_denied" ? "outlook_denied" : errorParam);
     return NextResponse.redirect(redirectUrl);
   }
@@ -21,14 +21,14 @@ export async function GET(request: NextRequest) {
   const storedState = request.cookies.get(OAUTH_CONFIG.outlook.cookieName)?.value;
   if (!state || !storedState || state !== storedState) {
     console.error("Outlook OAuth state mismatch:", { state, storedState });
-    const redirectUrl = new URL("/koppelingen", request.url);
+    const redirectUrl = buildAppUrl("/koppelingen", request);
     redirectUrl.searchParams.set("error", "invalid_state");
     return NextResponse.redirect(redirectUrl);
   }
 
   // 3. Controleer op aanwezigheid van de autorisatiecode
   if (!code) {
-    const redirectUrl = new URL("/koppelingen", request.url);
+    const redirectUrl = buildAppUrl("/koppelingen", request);
     redirectUrl.searchParams.set("error", "missing_code");
     return NextResponse.redirect(redirectUrl);
   }
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = buildAppUrl("/login", request);
     loginUrl.searchParams.set("error", "session_expired");
     return NextResponse.redirect(loginUrl);
   }
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
     if (!tokenResponse.ok) {
       const errBody = await tokenResponse.text();
       console.error("Fout bij uitwisselen Microsoft token:", errBody);
-      const redirectUrl = new URL("/koppelingen", request.url);
+      const redirectUrl = buildAppUrl("/koppelingen", request);
       redirectUrl.searchParams.set("error", "token_exchange_failed");
       return NextResponse.redirect(redirectUrl);
     }
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
     const { access_token, refresh_token, expires_in } = tokenData;
 
     if (!access_token) {
-      const redirectUrl = new URL("/koppelingen", request.url);
+      const redirectUrl = buildAppUrl("/koppelingen", request);
       redirectUrl.searchParams.set("error", "missing_access_token");
       return NextResponse.redirect(redirectUrl);
     }
@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
 
     if (!graphResponse.ok) {
       console.error("Fout bij ophalen Microsoft Graph profile");
-      const redirectUrl = new URL("/koppelingen", request.url);
+      const redirectUrl = buildAppUrl("/koppelingen", request);
       redirectUrl.searchParams.set("error", "email_not_found");
       return NextResponse.redirect(redirectUrl);
     }
@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
     const emailAddress = graphData.mail || graphData.userPrincipalName;
 
     if (!emailAddress) {
-      const redirectUrl = new URL("/koppelingen", request.url);
+      const redirectUrl = buildAppUrl("/koppelingen", request);
       redirectUrl.searchParams.set("error", "email_not_found");
       return NextResponse.redirect(redirectUrl);
     }
@@ -136,7 +136,7 @@ export async function GET(request: NextRequest) {
 
       if (updateError) {
         console.error("Database update fout bij emailconnection:", updateError);
-        const redirectUrl = new URL("/koppelingen", request.url);
+        const redirectUrl = buildAppUrl("/koppelingen", request);
         redirectUrl.searchParams.set("error", "database_error");
         return NextResponse.redirect(redirectUrl);
       }
@@ -154,14 +154,14 @@ export async function GET(request: NextRequest) {
 
       if (insertError) {
         console.error("Database insert fout bij emailconnection:", insertError);
-        const redirectUrl = new URL("/koppelingen", request.url);
+        const redirectUrl = buildAppUrl("/koppelingen", request);
         redirectUrl.searchParams.set("error", "database_error");
         return NextResponse.redirect(redirectUrl);
       }
     }
 
     // 9. Redirect naar /koppelingen met succes indicator en wis state cookie
-    const redirectUrl = new URL("/koppelingen", request.url);
+    const redirectUrl = buildAppUrl("/koppelingen", request);
     redirectUrl.searchParams.set("connected", "outlook");
 
     const response = NextResponse.redirect(redirectUrl);
@@ -169,7 +169,7 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (err) {
     console.error("Onverwachte fout in Outlook OAuth callback:", err);
-    const redirectUrl = new URL("/koppelingen", request.url);
+    const redirectUrl = buildAppUrl("/koppelingen", request);
     redirectUrl.searchParams.set("error", "oauth_callback_exception");
     return NextResponse.redirect(redirectUrl);
   }
